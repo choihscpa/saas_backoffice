@@ -1,0 +1,537 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────
+// 공통: 사용자 · 부서 · 권한
+// ─────────────────────────────────────────────
+
+model Department {
+  id        Int      @id @default(autoincrement())
+  name      String
+  code      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  users               User[]
+  expenseVouchers     ExpenseVoucher[]
+  contracts           Contract[]
+  internalSettlements InternalSettlement[] @relation("FromDept")
+  internalSettlementsTo InternalSettlement[] @relation("ToDept")
+
+  @@map("departments")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         Role     @default(MEMBER)
+  departmentId Int?
+  department   Department? @relation(fields: [departmentId], references: [id])
+  isActive     Boolean  @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  proposals          Proposal[]
+  contractsCreated   Contract[]          @relation("ContractCreator")
+  contractApprovals  ContractApproval[]
+  expenseVouchers    ExpenseVoucher[]
+  expenseApprovals   ExpenseApproval[]
+  notifications      Notification[]
+  auditLogs          AuditLog[]
+  fundTransactions   FundTransaction[]
+
+  @@map("users")
+}
+
+enum Role {
+  ADMIN    // 전체 접근
+  MANAGER  // 결재 · 승인
+  MEMBER   // 신청 · 조회
+  VIEWER   // 조회 전용
+}
+
+// ─────────────────────────────────────────────
+// 기준정보 (Master Data)
+// ─────────────────────────────────────────────
+
+model Customer {
+  id              String   @id @default(cuid())
+  name            String
+  bizRegNo        String   @unique
+  representative  String
+  businessType    String?
+  businessItem    String?
+  contactName     String
+  contactEmail    String
+  contactPhone    String
+  address         String?
+  website         String?
+  memo            String?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  proposals Proposal[]
+  contracts Contract[]
+
+  @@map("customers")
+}
+
+model Product {
+  id          String      @id @default(cuid())
+  code        String      @unique
+  name        String
+  unit        ProductUnit
+  basePrice   Decimal     @db.Decimal(15, 2)
+  isActive    Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  proposalItems ProposalItem[]
+
+  @@map("products")
+}
+
+enum ProductUnit {
+  USER    // 사용자 수 기준
+  COUNT   // 건수 기준
+  MONTH   // 월정액
+}
+
+model ContractTemplate {
+  id        String       @id @default(cuid())
+  type      ContractType
+  name      String       // "기장대리계약서(2025년)"
+  version   String       // "2025.02.26"
+  filePath  String       // 템플릿 .docx 파일 상대 경로
+  variables Json         // [{name, label, type, required, group}]
+  isActive  Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  contracts Contract[]
+
+  @@map("contract_templates")
+}
+
+enum ContractType {
+  BOOKKEEPING        // 기장대리
+  TAX_ADJUSTMENT     // 세무조정
+  SERVICE            // 용역 (재무자문/세무자문)
+  EXTERNAL_AUDIT     // 외부감사 (.hwp 변환 후 추가 예정)
+}
+
+// ─────────────────────────────────────────────
+// 모듈 1: Contract-to-Cash
+// ─────────────────────────────────────────────
+
+model Proposal {
+  id            String         @id @default(cuid())
+  proposalNo    String         @unique  // PROP-YYYYMM-NNNN
+  customerId    String
+  customer      Customer       @relation(fields: [customerId], references: [id])
+  createdById   String
+  createdBy     User           @relation(fields: [createdById], references: [id])
+  status        ProposalStatus @default(DRAFT)
+  validUntil    DateTime
+  totalAmount   Decimal        @db.Decimal(15, 2)
+  notes         String?        @db.Text
+  pdfUrl        String?
+  // 버전 관리 (800명 확장 대비)
+  version       Int            @default(1)
+  parentId      String?
+  shareToken    String?        @unique
+  // 확정 정보
+  confirmedAt   DateTime?
+  confirmMethod ConfirmMethod?
+  evidenceUrl   String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  items     ProposalItem[]
+  contracts Contract[]
+
+  @@map("proposals")
+}
+
+enum ProposalStatus {
+  DRAFT
+  SENT
+  CONFIRMED
+  REJECTED
+  EXPIRED
+}
+
+enum ConfirmMethod {
+  EMAIL_REPLY
+  VERBAL
+  ESIGN
+}
+
+model ProposalItem {
+  id         String   @id @default(cuid())
+  proposalId String
+  proposal   Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id])
+  quantity   Int
+  unitPrice  Decimal  @db.Decimal(15, 2)
+  discount   Float    @default(0)
+  subtotal   Decimal  @db.Decimal(15, 2)
+
+  @@map("proposal_items")
+}
+
+model Contract {
+  id               String         @id @default(cuid())
+  contractNo       String         @unique  // CTR-YYYYMM-NNNN
+  contractType     ContractType   @default(SERVICE)
+  customerId       String
+  customer         Customer       @relation(fields: [customerId], references: [id])
+  proposalId       String?
+  proposal         Proposal?      @relation(fields: [proposalId], references: [id])
+  templateId       String?
+  template         ContractTemplate? @relation(fields: [templateId], references: [id])
+  templateData     Json?          // {{변수명}}: 값 — docx 생성 시 사용
+  createdById      String
+  createdBy        User           @relation("ContractCreator", fields: [createdById], references: [id])
+  departmentId     Int?           // 800명 확장 대비 — MVP에서는 null
+  department       Department?    @relation(fields: [departmentId], references: [id])
+  status           ContractStatus @default(DRAFT)
+  amount           Decimal        @db.Decimal(15, 2)
+  startDate        DateTime
+  endDate          DateTime
+  billingCycle     BillingCycle   @default(MONTHLY)
+  paymentTerms     String?
+  content          String?        @db.Text
+  pdfUrl           String?
+  signedPdfUrl     String?
+  // 갱신 · 종료
+  renewalType      RenewalType    @default(MANUAL)
+  noticePeriodDays Int            @default(30)
+  autoRenewalAt    DateTime?      // 자동 갱신 예정일
+  terminationDate  DateTime?
+  terminationReason String?
+  parentContractId String?        // 갱신 계약의 원계약
+  // 날인
+  signMethod       SignMethod?
+  signProvider     String?
+  signRequestId    String?
+  signedAt         DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  approvals        ContractApproval[]
+  billingSchedules BillingSchedule[]
+
+  @@map("contracts")
+}
+
+enum ContractStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  PENDING_SIGN
+  ACTIVE
+  EXPIRED
+  TERMINATED
+}
+
+enum BillingCycle {
+  MONTHLY
+  QUARTERLY
+  ANNUALLY
+}
+
+enum RenewalType {
+  AUTO
+  MANUAL
+  NONE
+}
+
+enum SignMethod {
+  ESIGN     // 전자서명
+  SEAL      // 직인
+  INKAN     // 인감
+}
+
+model ContractApproval {
+  id          String         @id @default(cuid())
+  contractId  String
+  contract    Contract       @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  approverId  String
+  approver    User           @relation(fields: [approverId], references: [id])
+  step        Int
+  status      ApprovalStatus @default(PENDING)
+  comment     String?
+  decidedAt   DateTime?
+  remindedAt  DateTime?
+  createdAt   DateTime       @default(now())
+
+  @@map("contract_approvals")
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model BillingSchedule {
+  id          String        @id @default(cuid())
+  contractId  String
+  contract    Contract      @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  billingDate DateTime
+  amount      Decimal       @db.Decimal(15, 2)
+  // 프로레이팅 (중도 변경 대비)
+  prorated    Boolean       @default(false)
+  prorateStart DateTime?
+  prorateDays Int?
+  status      BillingStatus @default(SCHEDULED)
+  invoiceNo   String?       // INV-YYYYMM-NNNN
+  invoiceUrl  String?
+  invoiceSentAt DateTime?
+  taxInvoiceNo  String?
+  paidAmount  Decimal?      @db.Decimal(15, 2)
+  paidAt      DateTime?
+  createdAt   DateTime      @default(now())
+
+  @@map("billing_schedules")
+}
+
+enum BillingStatus {
+  SCHEDULED
+  INVOICED
+  PARTIALLY_PAID  // 부분 수금 (800명 확장 대비)
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+// ─────────────────────────────────────────────
+// 모듈 2: 경비청구 (Expense)
+// ─────────────────────────────────────────────
+
+model ExpenseVoucher {
+  id           String        @id @default(cuid())
+  voucherNo    String        @unique  // EXP-YYYYMM-NNNN
+  applicantId  String
+  applicant    User          @relation(fields: [applicantId], references: [id])
+  departmentId Int?
+  department   Department?   @relation(fields: [departmentId], references: [id])
+  period       String        // YYYY-MM
+  type         VoucherType   @default(GENERAL)
+  status       VoucherStatus @default(DRAFT)
+  totalAmount  Decimal       @db.Decimal(15, 2)
+  erpVoucherNo String?
+  erpSentAt    DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  items     ExpenseItem[]
+  approvals ExpenseApproval[]
+
+  @@map("expense_vouchers")
+}
+
+enum VoucherType {
+  GENERAL       // 일반경비
+  TRAVEL        // 출장정산
+  ENTERTAINMENT // 접대비
+}
+
+enum VoucherStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+  ERP_SENT
+}
+
+model ExpenseItem {
+  id              String       @id @default(cuid())
+  voucherId       String
+  voucher         ExpenseVoucher @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  date            DateTime
+  description     String
+  amount          Decimal      @db.Decimal(15, 2)
+  accountCode     String?      // 계정과목 코드
+  accountName     String?      // 계정과목명
+  costCenter      String?      // 코스트센터
+  receiptUrl      String?
+  policyResult    PolicyResult @default(PASS)
+  violationReason String?
+  createdAt       DateTime     @default(now())
+
+  @@map("expense_items")
+}
+
+enum PolicyResult {
+  PASS
+  WARNING
+  VIOLATION
+}
+
+model ExpenseApproval {
+  id         String         @id @default(cuid())
+  voucherId  String
+  voucher    ExpenseVoucher @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  approverId String
+  approver   User           @relation(fields: [approverId], references: [id])
+  step       Int
+  status     ApprovalStatus @default(PENDING)
+  comment    String?
+  decidedAt  DateTime?
+  createdAt  DateTime       @default(now())
+
+  @@map("expense_approvals")
+}
+
+// ─────────────────────────────────────────────
+// 모듈 3: 내부자금대장 (Fund Management)
+// ─────────────────────────────────────────────
+
+model FundBalance {
+  id                    String   @id @default(cuid())
+  userId                String   @unique
+  mealTicketBalance     Decimal  @default(0) @db.Decimal(15, 2)
+  salaryAdvanceBalance  Decimal  @default(0) @db.Decimal(15, 2)
+  condolenceBalance     Decimal  @default(0) @db.Decimal(15, 2)
+  corpCardBalance       Decimal  @default(0) @db.Decimal(15, 2)
+  travelAdvanceBalance  Decimal  @default(0) @db.Decimal(15, 2)
+  otherBalance          Decimal  @default(0) @db.Decimal(15, 2)
+  lastSyncedAt          DateTime?
+  updatedAt             DateTime @updatedAt
+
+  @@map("fund_balances")
+}
+
+model FundTransaction {
+  id              String          @id @default(cuid())
+  userId          String
+  user            User            @relation(fields: [userId], references: [id])
+  fundType        FundType
+  transactionType TransactionType
+  amount          Decimal         @db.Decimal(15, 2)
+  transactionDate DateTime
+  description     String?
+  evidenceUrl     String?
+  settled         Boolean         @default(false)
+  settledDate     DateTime?
+  createdAt       DateTime        @default(now())
+
+  @@map("fund_transactions")
+}
+
+enum FundType {
+  MEAL_TICKET     // 식권
+  SALARY_ADVANCE  // 급여 선지급
+  CONDOLENCE      // 경조사비
+  CORP_CARD       // 법인카드 가불
+  TRAVEL_ADVANCE  // 출장비 선지급
+  OTHER
+}
+
+enum TransactionType {
+  ISSUE     // 지급
+  USE       // 사용
+  SETTLE    // 정산
+  RETRIEVE  // 환수
+}
+
+model InternalSettlement {
+  id               String            @id @default(cuid())
+  settlementType   SettlementType
+  fromDeptId       Int
+  fromDept         Department        @relation("FromDept", fields: [fromDeptId], references: [id])
+  toDeptId         Int
+  toDept           Department        @relation("ToDept", fields: [toDeptId], references: [id])
+  amount           Decimal           @db.Decimal(15, 2)
+  reason           String            @db.Text
+  requestedById    String
+  confirmedById    String?
+  status           SettlementStatus  @default(REQUESTED)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@map("internal_settlements")
+}
+
+enum SettlementType {
+  INTER_DEPT    // 부서 간
+  INTER_PROJECT // 프로젝트 간
+  HQ_BRANCH     // 본사-지사 간
+}
+
+enum SettlementStatus {
+  REQUESTED
+  PENDING_CONFIRM
+  PROCESSING
+  COMPLETED
+  REJECTED
+}
+
+// ─────────────────────────────────────────────
+// 공통: 알림 · 감사 로그
+// ─────────────────────────────────────────────
+
+model Notification {
+  id        String       @id @default(cuid())
+  userId    String
+  user      User         @relation(fields: [userId], references: [id])
+  type      String       // CONTRACT_APPROVAL, EXPENSE_SUBMITTED 등
+  title     String
+  message   String       @db.Text
+  channel   NotifChannel @default(IN_APP)
+  isRead    Boolean      @default(false)
+  sentAt    DateTime?
+  createdAt DateTime     @default(now())
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+enum NotifChannel {
+  IN_APP
+  EMAIL
+  SLACK
+  SMS
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  userId       String?
+  user         User?    @relation(fields: [userId], references: [id])
+  action       String   // CREATE, UPDATE, DELETE, APPROVE, LOGIN 등
+  resourceType String
+  resourceId   String
+  changes      Json?
+  ipAddress    String?
+  userAgent    String?
+  createdAt    DateTime @default(now())
+
+  @@index([resourceType, resourceId])
+  @@index([userId, createdAt])
+  @@map("audit_logs")
+}
+
+// ─────────────────────────────────────────────
+// 번호 채번 카운터
+// ─────────────────────────────────────────────
+
+model NumberingSequence {
+  id        String @id // PROP-202601, CTR-202601 등
+  lastSeq   Int    @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@map("numbering_sequences")
+}
