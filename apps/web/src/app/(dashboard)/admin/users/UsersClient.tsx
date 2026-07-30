@@ -20,6 +20,7 @@ type User = {
   name: string
   role: 'ADMIN' | 'MANAGER' | 'MEMBER' | 'VIEWER'
   isActive: boolean
+  isExpenseRequestRecipient: boolean
   lastLoginAt: string | null
   createdAt: string
   department: { id: number; name: string } | null
@@ -44,13 +45,15 @@ const roleBadge: Record<string, 'active' | 'approved' | 'pending' | 'closed'> = 
 type Props = {
   departments: Department[]
   isAdmin: boolean
+  initialUsers: User[]
+  initialMeta: Meta
 }
 
-export function UsersClient({ departments, isAdmin }: Props) {
+export function UsersClient({ departments, isAdmin, initialUsers, initialMeta }: Props) {
   const toast = useToast()
-  const [users, setUsers] = useState<User[]>([])
-  const [meta, setMeta] = useState<Meta>({ total: 0, page: 1, totalPages: 1 })
-  const [loading, setLoading] = useState(true)
+  const [users, setUsers] = useState<User[]>(initialUsers)
+  const [meta, setMeta] = useState<Meta>(initialMeta)
+  const [loading, setLoading] = useState(false)
 
   // 필터
   const [search, setSearch] = useState('')
@@ -61,7 +64,9 @@ export function UsersClient({ departments, isAdmin }: Props) {
   // 모달
   const [createOpen, setCreateOpen] = useState(false)
   const [editTarget, setEditTarget] = useState<User | null>(null)
+  const [deactivateTarget, setDeactivateTarget] = useState<User | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<User | null>(null)
+  const [recipientSavingIds, setRecipientSavingIds] = useState<Set<string>>(new Set())
 
   const fetchUsers = useCallback(async () => {
     setLoading(true)
@@ -72,7 +77,7 @@ export function UsersClient({ departments, isAdmin }: Props) {
         ...(filterRole && { role: filterRole }),
         ...(filterDept && { departmentId: filterDept }),
       })
-      const res = await fetch(`/api/admin/users?${params}`)
+      const res = await fetch(`/api/admin/users?${params}`, { credentials: 'same-origin' })
       if (!res.ok) throw new Error()
       const json = await res.json()
       setUsers(json.data)
@@ -84,18 +89,62 @@ export function UsersClient({ departments, isAdmin }: Props) {
     }
   }, [page, search, filterRole, filterDept, toast])
 
-  useEffect(() => { fetchUsers() }, [fetchUsers])
+  useEffect(() => {
+    if (page === 1 && !search && !filterRole && !filterDept) return
+    fetchUsers()
+  }, [fetchUsers, page, search, filterRole, filterDept])
 
   async function handleDeactivate() {
-    if (!deleteTarget) return
-    const res = await fetch(`/api/admin/users/${deleteTarget.id}`, { method: 'DELETE' })
+    if (!deactivateTarget) return
+    const res = await fetch(`/api/admin/users/${deactivateTarget.id}`, { method: 'DELETE', credentials: 'same-origin' })
     if (res.ok) {
-      toast.success(`${deleteTarget.name} 계정을 비활성화했습니다`)
-      setDeleteTarget(null)
+      toast.success(`${deactivateTarget.name} 계정을 비활성화했습니다`)
+      setDeactivateTarget(null)
       fetchUsers()
     } else {
       const data = await res.json()
       toast.error(data.error ?? '처리에 실패했습니다')
+    }
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget) return
+    const res = await fetch(`/api/admin/users/${deleteTarget.id}?permanent=true`, { method: 'DELETE', credentials: 'same-origin' })
+    if (res.ok) {
+      toast.success(`${deleteTarget.name} 계정을 완전히 삭제했습니다`)
+      setDeleteTarget(null)
+      fetchUsers()
+    } else {
+      const data = await res.json()
+      toast.error(data.error ?? '삭제에 실패했습니다')
+    }
+  }
+
+  async function toggleExpenseRequestRecipient(target: User) {
+    setRecipientSavingIds((prev) => new Set(prev).add(target.id))
+    try {
+      const nextValue = !target.isExpenseRequestRecipient
+      const res = await fetch(`/api/admin/users/${target.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ isExpenseRequestRecipient: nextValue }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast.error(data.error ?? '담당자 지정 변경에 실패했습니다')
+        return
+      }
+      setUsers((prev) => prev.map((user) => (
+        user.id === target.id ? { ...user, isExpenseRequestRecipient: nextValue } : user
+      )))
+      toast.success(nextValue ? '요청메일 담당자로 지정했습니다' : '요청메일 담당자에서 해제했습니다')
+    } finally {
+      setRecipientSavingIds((prev) => {
+        const next = new Set(prev)
+        next.delete(target.id)
+        return next
+      })
     }
   }
 
@@ -156,6 +205,7 @@ export function UsersClient({ departments, isAdmin }: Props) {
               <th>이메일</th>
               <th>역할</th>
               <th>부서</th>
+              <th>요청메일</th>
               <th>상태</th>
               <th>마지막 로그인</th>
               <th>등록일</th>
@@ -165,13 +215,13 @@ export function UsersClient({ departments, isAdmin }: Props) {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={isAdmin ? 8 : 7} className="py-12 text-center text-gray-400">
+                <td colSpan={isAdmin ? 9 : 8} className="py-12 text-center text-gray-400">
                   불러오는 중...
                 </td>
               </tr>
             ) : users.length === 0 ? (
               <tr>
-                <td colSpan={isAdmin ? 8 : 7} className="py-12 text-center text-gray-400">
+                <td colSpan={isAdmin ? 9 : 8} className="py-12 text-center text-gray-400">
                   사용자가 없습니다
                 </td>
               </tr>
@@ -184,6 +234,26 @@ export function UsersClient({ departments, isAdmin }: Props) {
                     <Badge variant={roleBadge[u.role]}>{roleLabel[u.role]}</Badge>
                   </td>
                   <td className="text-gray-600">{u.department?.name ?? '-'}</td>
+                  <td>
+                    {isAdmin ? (
+                      <button
+                        type="button"
+                        className={`rounded px-2 py-1 text-xs font-medium ${
+                          u.isExpenseRequestRecipient
+                            ? 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+                            : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                        } disabled:opacity-50`}
+                        disabled={recipientSavingIds.has(u.id)}
+                        onClick={() => toggleExpenseRequestRecipient(u)}
+                      >
+                        {u.isExpenseRequestRecipient ? '★ 지정' : '☆ 미지정'}
+                      </button>
+                    ) : (
+                      <span className="text-xs text-gray-500">
+                        {u.isExpenseRequestRecipient ? '지정' : '-'}
+                      </span>
+                    )}
+                  </td>
                   <td>
                     <Badge variant={u.isActive ? 'approved' : 'closed'}>
                       {u.isActive ? '활성' : '비활성'}
@@ -211,12 +281,20 @@ export function UsersClient({ departments, isAdmin }: Props) {
                           <Button
                             size="sm"
                             variant="ghost"
-                            className="text-red-600 hover:bg-red-50"
-                            onClick={() => setDeleteTarget(u)}
+                            className="text-orange-600 hover:bg-orange-50"
+                            onClick={() => setDeactivateTarget(u)}
                           >
                             비활성화
                           </Button>
                         )}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-red-600 hover:bg-red-50"
+                          onClick={() => setDeleteTarget(u)}
+                        >
+                          삭제
+                        </Button>
                       </div>
                     </td>
                   )}
@@ -251,12 +329,23 @@ export function UsersClient({ departments, isAdmin }: Props) {
 
       {/* 비활성화 확인 */}
       <ConfirmDialog
-        open={!!deleteTarget}
-        onClose={() => setDeleteTarget(null)}
+        open={!!deactivateTarget}
+        onClose={() => setDeactivateTarget(null)}
         onConfirm={handleDeactivate}
         title="사용자 비활성화"
-        message={`${deleteTarget?.name} 계정을 비활성화하시겠습니까? 해당 사용자는 로그인할 수 없게 됩니다.`}
+        message={`${deactivateTarget?.name} 계정을 비활성화하시겠습니까? 해당 사용자는 로그인할 수 없게 됩니다.`}
         confirmLabel="비활성화"
+        confirmVariant="danger"
+      />
+
+      {/* 삭제 확인 */}
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDelete}
+        title="사용자 완전 삭제"
+        message={`${deleteTarget?.name} 계정을 완전히 삭제하시겠습니까? 이 작업은 되돌릴 수 없으며, 해당 사용자와 연결된 데이터(계약, 결재 등)가 있으면 삭제할 수 없습니다.`}
+        confirmLabel="삭제"
         confirmVariant="danger"
       />
     </div>
@@ -288,6 +377,7 @@ function CreateUserModal({
       const res = await fetch('/api/admin/users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
         body: JSON.stringify({
           ...form,
           departmentId: form.departmentId ? Number(form.departmentId) : null,
@@ -385,6 +475,7 @@ function EditUserModal({
       const res = await fetch(`/api/admin/users/${user.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
         body: JSON.stringify({
           name: form.name,
           role: form.role,

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { clearSessionCookie, getCurrentUser } from '@/lib/auth'
+import { getCurrentUser } from '@/lib/auth'
 import { writeAuditLog } from '@/lib/audit'
 
 export async function POST() {
@@ -7,6 +7,7 @@ export async function POST() {
   if (user) {
     await writeAuditLog({ userId: user.sub, action: 'LOGOUT', resourceType: 'User', resourceId: user.sub })
   }
-  clearSessionCookie()
-  return NextResponse.json({ ok: true })
+  const response = NextResponse.json({ ok: true })
+  response.cookies.delete('session')
+  return response
 }

@@ -8,6 +8,7 @@ node_modules/
 dist/
 build/
 out/
+*.tsbuildinfo
 
 # 환경 변수 (절대 커밋 금지)
 .env
@@ -25,10 +26,12 @@ yarn-error.log*
 !.vscode/extensions.json
 !.vscode/settings.json
 .idea/
+.claude/settings.local.json
 *.swp
 *.swo
 .DS_Store
 Thumbs.db
+nul
 
 # Turbo
 .turbo/

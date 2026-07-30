@@ -1,5 +1,7 @@
 # SaaS 백오피스 프로젝트
 
+> **새 세션 시작 시**: `PROGRESS.md`를 먼저 읽을 것 — 현재 구현 현황, 미구현 항목, 다음 작업 순서가 정리되어 있음.
+
 ## 프로젝트 개요
 
 3개 모듈로 구성된 사내 백오피스 자동화 SaaS다.
@@ -157,8 +159,8 @@ export async function POST(req: NextRequest) {
 2. `/ctc/master-data` — 고객사·상품·단가표
 3. `/ctc/contract-draft` — 보유 템플릿 가장 많음
 4. `/ctc/contract-approval` — 결재표지 자료 보유
-5. `/ctc/proposal` — 보유 자료 부족 → 신규 설계 필요
-6. 이후 청구·수금·경비 순
+5. `/ctc/billing`, `/ctc/collection` — 청구·수금 관리
+6. 이후 경비·내부자금대장 순
 
 ## 테스트 계정
 
@@ -173,6 +175,7 @@ export async function POST(req: NextRequest) {
 
 ## 참고 문서
 
+- **`PROGRESS.md`** — ⭐ 구현 현황 · 미구현 항목 · 다음 작업 순서 (새 세션 시작 시 필독)
 - `../SaaS 백오피스 메뉴 구성안.md` — 전체 메뉴·자동화 정의
 - `../SaaS 백오피스 메뉴별 자료 매핑표.md` — 보유 자료 매핑
 - `../SaaS 백오피스 개발계획안.md` — Phase별 개발 계획

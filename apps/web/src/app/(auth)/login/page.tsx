@@ -2,11 +2,9 @@
 
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
-import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
 export default function LoginPage() {
-  const router = useRouter()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -20,6 +18,7 @@ export default function LoginPage() {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
         body: JSON.stringify({ email, password }),
       })
       const data = await res.json()
@@ -27,8 +26,7 @@ export default function LoginPage() {
         setError(data.error ?? '로그인에 실패했습니다')
         return
       }
-      router.push('/')
-      router.refresh()
+      window.location.assign('/')
     } catch {
       setError('서버 연결에 실패했습니다')
     } finally {

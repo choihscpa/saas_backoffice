@@ -25,7 +25,7 @@ export default async function DashboardPage() {
 
   const quickLinks = [
     { label: '새 계약 작성', href: '/ctc/contract-draft/new', icon: '📄' },
-    { label: '경비 결의서 등록', href: '/expense/voucher/new', icon: '🧾' },
+    { label: '경비 결의서 등록', href: '/expense/vouchers', icon: '🧾' },
     { label: '결재 수신함', href: '/mypage/approvals', icon: '✅' },
     { label: '고객사 관리', href: '/ctc/master-data', icon: '🏢' },
   ]

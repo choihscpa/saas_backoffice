@@ -1,7 +1,7 @@
 'use client'
 
 import { cn } from '@/lib/cn'
-import { createContext, useCallback, useContext, useState } from 'react'
+import { createContext, useCallback, useContext, useMemo, useState } from 'react'
 
 type ToastType = 'success' | 'error' | 'warning'
 
@@ -37,11 +37,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     setToasts((prev) => prev.filter((t) => t.id !== id))
   }, [])
 
-  const ctx: ToastContextType = {
+  const ctx: ToastContextType = useMemo(() => ({
     success: (m) => add('success', m),
     error: (m) => add('error', m),
     warning: (m) => add('warning', m),
-  }
+  }), [add])
 
   const iconMap = { success: '✅', error: '❌', warning: '⚠️' }
   const colorMap = {

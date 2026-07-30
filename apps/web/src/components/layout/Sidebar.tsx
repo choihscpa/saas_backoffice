@@ -32,12 +32,14 @@ const navItems: NavItem[] = [
     href: '/ctc',
     icon: '📄',
     children: [
-      { label: '마스터 데이터', href: '/ctc/master-data' },
+      { label: 'Client', href: '/ctc/master-data' },
+      { label: '계약요약', href: '/ctc/fiscal-periods' },
       { label: '계약 초안', href: '/ctc/contract-draft' },
+      { label: '작성중 계약', href: '/ctc/contract-draft?status=DRAFT' },
       { label: '계약 결재', href: '/ctc/contract-approval' },
-      { label: '제안서', href: '/ctc/proposal' },
+      { label: '내부용역리스트', href: '/ctc/internal-services' },
       { label: '청구 일정', href: '/ctc/billing' },
-      { label: '수금 관리', href: '/ctc/collection' },
+      { label: '미수금 관리', href: '/ctc/collection' },
     ],
   },
   {
@@ -45,8 +47,15 @@ const navItems: NavItem[] = [
     href: '/expense',
     icon: '🧾',
     children: [
-      { label: '경비 결의서', href: '/expense/voucher' },
-      { label: '카드 내역', href: '/expense/card' },
+      { label: '연간경비요약', href: '/expense/monthly' },
+      { label: '카드내역 집계', href: '/expense/statements' },
+      { label: '개인사용분', href: '/expense/personal-statements' },
+      { label: '경비청구 요청메일', href: '/expense/claim-request' },
+      { label: '지출결의서', href: '/expense/vouchers' },
+      { label: '분류목록', href: '/expense/categories' },
+      { label: '자동분류규칙', href: '/expense/rules' },
+      { label: '출장비 청구', href: '/expense/travel-claims/new' },
+      { label: '출장비 청구목록', href: '/expense/travel-claims/list' },
     ],
   },
   {
@@ -64,6 +73,7 @@ const navItems: NavItem[] = [
     href: '/mypage',
     icon: '👤',
     children: [
+      { label: '이메일 발송 설정', href: '/mypage' },
       { label: '결재 수신함', href: '/mypage/approvals' },
       { label: '알림', href: '/mypage/notifications' },
     ],
@@ -76,27 +86,38 @@ function NavItemRow({ item, depth = 0 }: { item: NavItem; depth?: number }) {
 
   if (item.children) {
     const isOpen = item.href === '/' ? false : pathname.startsWith(item.href)
+    const shouldRenderInline = isOpen
     return (
-      <div>
+      <div className="group/nav relative hover:z-50">
         <div
           className={cn(
-            'flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-md cursor-default',
-            'text-gray-500',
+            'flex items-center justify-between gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+            isOpen
+              ? 'bg-primary-50 text-primary-800'
+              : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900',
             depth === 0 && 'mt-1',
           )}
         >
-          {item.icon && <span className="text-base">{item.icon}</span>}
-          <span>{item.label}</span>
+          <div className="flex items-center gap-2">
+            {item.icon && <span className="text-base">{item.icon}</span>}
+            <span>{item.label}</span>
+          </div>
+          <span className="text-xs text-gray-400">›</span>
         </div>
-        {(isOpen || depth > 0) && (
-          <div className="ml-4 border-l border-gray-200 pl-2 mt-0.5 space-y-0.5">
+        {shouldRenderInline ? (
+          <div className="mt-0.5 space-y-0.5 border-l border-gray-200 pl-2 ml-4">
             {item.children.map((child) => (
               <NavItemRow key={child.href} item={child} depth={depth + 1} />
             ))}
           </div>
-        )}
-        {!isOpen && depth === 0 && (
-          <div className="ml-4 border-l border-gray-200 pl-2 mt-0.5 space-y-0.5">
+        ) : (
+          <div
+            className={cn(
+              'invisible absolute left-full top-0 z-50 min-w-48 rounded-md border border-gray-200 bg-white p-2 opacity-0 shadow-lg transition',
+              'group-hover/nav:visible group-hover/nav:opacity-100 group-focus-within/nav:visible group-focus-within/nav:opacity-100',
+            )}
+          >
+            <div className="mb-1 px-2 py-1 text-xs font-semibold text-gray-400">{item.label}</div>
             {item.children.map((child) => (
               <NavItemRow key={child.href} item={child} depth={depth + 1} />
             ))}
@@ -125,7 +146,7 @@ function NavItemRow({ item, depth = 0 }: { item: NavItem; depth?: number }) {
 
 export function Sidebar() {
   return (
-    <aside className="w-56 flex-shrink-0 bg-white border-r border-gray-200 flex flex-col h-full">
+    <aside className="relative z-40 w-56 flex-shrink-0 overflow-visible bg-white border-r border-gray-200 flex flex-col h-full">
       {/* 로고 */}
       <div className="h-14 flex items-center px-4 border-b border-gray-200">
         <div className="flex items-center gap-2">
@@ -137,7 +158,7 @@ export function Sidebar() {
       </div>
 
       {/* 메뉴 */}
-      <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-0.5">
+      <nav className="flex-1 overflow-visible py-3 px-2 space-y-0.5">
         {navItems.map((item) => (
           <NavItemRow key={item.href} item={item} />
         ))}

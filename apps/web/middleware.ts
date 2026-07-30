@@ -7,7 +7,9 @@ const PUBLIC_PATHS = [
   '/api/health',
 ]
 
-const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET)
+const JWT_SECRET = new TextEncoder().encode(
+  process.env.JWT_SECRET ?? 'change-me-in-production-min-32-chars!!'
+)
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl

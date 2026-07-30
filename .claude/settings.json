@@ -1,5 +1,9 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "env": {
+    "FORCE_COLOR": "1",
+    "NODE_ENV": "development"
+  },
   "permissions": {
     "allow": [
       "Bash(npm install)",
@@ -41,7 +45,15 @@
       "Edit(./.github/**)",
       "Write(./apps/**)",
       "Write(./packages/**)",
-      "Write(./prisma/**)"
+      "Write(./prisma/**)",
+      "Bash(curl -s http://localhost:3000/api/health)",
+      "Bash(curl -s -c /tmp/test_cookies3.txt -X POST http://localhost:3000/api/auth/login -H 'Content-Type: application/json' -d '{\"email\":\"admin@example.com\",\"password\":\"Password1!\"}')",
+      "Bash(curl -s -w \"\\\\nHTTP_STATUS:%{http_code}\" -b /tmp/test_cookies3.txt \"http://localhost:3000/api/ctc/billing-schedules?page=1\")",
+      "Bash(kill 42950 42951)",
+      "Bash(npm run *)",
+      "Bash(echo \"PID: $!\")",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:3000/login)",
+      "Bash(curl -s http://localhost:3000/api/health -w \"\\\\nHTTP: %{http_code}\")"
     ],
     "deny": [
       "Bash(npm run db:reset)",
@@ -63,7 +75,6 @@
       "Bash(docker compose down -v)"
     ]
   },
-
   "hooks": {
     "PostToolUse": [
       {
@@ -98,12 +109,6 @@
       }
     ]
   },
-
-  "env": {
-    "FORCE_COLOR": "1",
-    "NODE_ENV": "development"
-  },
-
   "statusLine": {
     "type": "command",
     "command": "node .claude/hooks/status-line.mjs"

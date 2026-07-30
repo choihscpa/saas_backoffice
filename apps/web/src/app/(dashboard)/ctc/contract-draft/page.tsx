@@ -4,9 +4,31 @@ import { ContractsClient } from './ContractsClient'
 
 export const metadata = { title: '계약서 초안' }
 
-export default async function ContractDraftPage() {
+type PageProps = {
+  searchParams?: {
+    status?: string
+  }
+}
+
+const CONTRACT_STATUSES = [
+  'DRAFT',
+  'PENDING_APPROVAL',
+  'APPROVED',
+  'PENDING_SIGN',
+  'ACTIVE',
+  'EXPIRED',
+  'TERMINATED',
+] as const
+
+function getInitialStatus(status?: string) {
+  return CONTRACT_STATUSES.find((item) => item === status) ?? ''
+}
+
+export default async function ContractDraftPage({ searchParams }: PageProps) {
   const user = await getCurrentUser()
   if (!user) redirect('/login')
 
-  return <ContractsClient />
+  const initialStatus = getInitialStatus(searchParams?.status)
+
+  return <ContractsClient key={initialStatus || 'all'} userRole={user.role} initialStatus={initialStatus} />
 }

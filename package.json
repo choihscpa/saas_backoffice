@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "turbo run dev",
+    "dev": "node scripts/print-dev-urls.mjs && turbo run dev",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
@@ -27,8 +27,10 @@
   },
   "dependencies": {
     "@prisma/client": "^5.14.0",
+    "@sparticuz/chromium": "^147.0.0",
     "docxtemplater": "^3.68.5",
-    "pizzip": "^3.2.0"
+    "pizzip": "^3.2.0",
+    "puppeteer-core": "^24.43.1"
   },
   "engines": {
     "node": ">=20.0.0",

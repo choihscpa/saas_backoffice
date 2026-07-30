@@ -61,15 +61,16 @@ async function main() {
 
   // ── 샘플 고객사 ─────────────────────────────
   const customers = [
-    { name: '(주)테스트기업A', bizRegNo: '123-45-67890', representative: '홍길동', contactName: '김담당', contactEmail: 'contact@company-a.com', contactPhone: '02-1234-5678' },
-    { name: '(주)샘플기업B', bizRegNo: '234-56-78901', representative: '이순신', contactName: '박담당', contactEmail: 'contact@company-b.com', contactPhone: '02-2345-6789' },
-    { name: '(주)데모기업C', bizRegNo: '345-67-89012', representative: '강감찬', contactName: '최담당', contactEmail: 'contact@company-c.com', contactPhone: '02-3456-7890' },
+    // 테스트 이메일 수신용 — creatm77@gmail.com으로 청구서 발송 확인
+    { name: '(주)테스트기업A', bizRegNo: '123-45-67890', representative: '홍길동', contactName: '테스트담당', contactTitle: '부장', contactEmail: 'creatm77@gmail.com', contactPhone: '02-1234-5678' },
+    { name: '(주)샘플기업B', bizRegNo: '234-56-78901', representative: '이순신', contactName: '박담당', contactTitle: '과장', contactEmail: 'contact@company-b.com', contactPhone: '02-2345-6789' },
+    { name: '(주)데모기업C', bizRegNo: '345-67-89012', representative: '강감찬', contactName: '최담당', contactTitle: '팀장', contactEmail: 'contact@company-c.com', contactPhone: '02-3456-7890' },
   ]
 
   for (const c of customers) {
     await db.customer.upsert({
       where: { bizRegNo: c.bizRegNo },
-      update: {},
+      update: { contactName: c.contactName, contactTitle: c.contactTitle, contactEmail: c.contactEmail },
       create: c,
     })
   }
@@ -92,6 +93,41 @@ async function main() {
     })
   }
   console.log(`✅ 상품 ${products.length}개 생성`)
+
+  // ── 회계기간 ──────────────────────────────
+  const fiscalPeriod = await db.fiscalPeriod.upsert({
+    where: { code: 'FY2026' },
+    update: {
+      name: '2026 회계연도',
+      startDate: new Date('2026-01-01T00:00:00.000Z'),
+      endDate: new Date('2026-12-31T23:59:59.999Z'),
+      status: 'OPEN',
+      isDefault: true,
+    },
+    create: {
+      code: 'FY2026',
+      name: '2026 회계연도',
+      startDate: new Date('2026-01-01T00:00:00.000Z'),
+      endDate: new Date('2026-12-31T23:59:59.999Z'),
+      status: 'OPEN',
+      isDefault: true,
+    },
+  })
+  await db.contract.updateMany({
+    where: {
+      fiscalPeriodId: null,
+      startDate: { gte: fiscalPeriod.startDate, lte: fiscalPeriod.endDate },
+    },
+    data: { fiscalPeriodId: fiscalPeriod.id },
+  })
+  await db.billingSchedule.updateMany({
+    where: {
+      fiscalPeriodId: null,
+      billingDate: { gte: fiscalPeriod.startDate, lte: fiscalPeriod.endDate },
+    },
+    data: { fiscalPeriodId: fiscalPeriod.id },
+  })
+  console.log('✅ 회계기간 1개 생성')
 
   // ── 계약 템플릿 (Word 파일 기반) ─────────────────────────
   const templates = [

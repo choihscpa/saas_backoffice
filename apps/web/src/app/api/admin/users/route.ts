@@ -49,6 +49,7 @@ export async function GET(req: NextRequest) {
         name: true,
         role: true,
         isActive: true,
+        isExpenseRequestRecipient: true,
         lastLoginAt: true,
         createdAt: true,
         department: { select: { id: true, name: true } },
@@ -95,7 +96,7 @@ export async function POST(req: NextRequest) {
       role,
       departmentId: departmentId ?? null,
     },
-    select: { id: true, email: true, name: true, role: true, createdAt: true },
+    select: { id: true, email: true, name: true, role: true, isExpenseRequestRecipient: true, createdAt: true },
   })
 
   await writeAuditLog({

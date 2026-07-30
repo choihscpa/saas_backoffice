@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import bcrypt from 'bcryptjs'
 import { db } from '@/lib/db'
-import { signToken, setSessionCookie } from '@/lib/auth'
+import { signToken } from '@/lib/auth'
 import { writeAuditLog } from '@/lib/audit'
 
 const LoginSchema = z.object({
@@ -37,12 +37,10 @@ export async function POST(req: NextRequest) {
     departmentId: user.departmentId,
   })
 
-  setSessionCookie(token)
-
   await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } })
   await writeAuditLog({ userId: user.id, action: 'LOGIN', resourceType: 'User', resourceId: user.id })
 
-  return NextResponse.json({
+  const response = NextResponse.json({
     user: {
       id: user.id,
       email: user.email,
@@ -51,4 +49,14 @@ export async function POST(req: NextRequest) {
       department: user.department,
     },
   })
+
+  response.cookies.set('session', token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 60 * 60 * 8,
+  })
+
+  return response
 }

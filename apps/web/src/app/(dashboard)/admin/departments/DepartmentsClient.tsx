@@ -2,6 +2,7 @@
 
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/Toast'
@@ -18,17 +19,25 @@ type Department = {
   _count: { users: number }
 }
 
-export function DepartmentsClient({ isAdmin }: { isAdmin: boolean }) {
+export function DepartmentsClient({
+  isAdmin,
+  initialDepartments,
+}: {
+  isAdmin: boolean
+  initialDepartments: Department[]
+}) {
   const toast = useToast()
-  const [departments, setDepartments] = useState<Department[]>([])
-  const [loading, setLoading] = useState(true)
+  const [departments, setDepartments] = useState<Department[]>(initialDepartments)
+  const [loading, setLoading] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [editTarget, setEditTarget] = useState<Department | null>(null)
+  const [deactivateTarget, setDeactivateTarget] = useState<Department | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<Department | null>(null)
 
   const fetchDepts = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch('/api/admin/departments')
+      const res = await fetch('/api/admin/departments', { credentials: 'same-origin' })
       const json = await res.json()
       setDepartments(json.data)
     } catch {
@@ -38,16 +47,46 @@ export function DepartmentsClient({ isAdmin }: { isAdmin: boolean }) {
     }
   }, [toast])
 
-  useEffect(() => { fetchDepts() }, [fetchDepts])
+  useEffect(() => {
+    if (departments.length > 0) return
+    fetchDepts()
+  }, [departments.length, fetchDepts])
 
-  async function toggleActive(dept: Department) {
+  async function handleDeactivate() {
+    if (!deactivateTarget) return
+    const res = await fetch(`/api/admin/departments/${deactivateTarget.id}`, { method: 'DELETE', credentials: 'same-origin' })
+    if (res.ok) {
+      toast.success(`${deactivateTarget.name} 부서를 비활성화했습니다`)
+      setDeactivateTarget(null)
+      fetchDepts()
+    } else {
+      const data = await res.json()
+      toast.error(data.error ?? '처리에 실패했습니다')
+    }
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget) return
+    const res = await fetch(`/api/admin/departments/${deleteTarget.id}?permanent=true`, { method: 'DELETE', credentials: 'same-origin' })
+    if (res.ok) {
+      toast.success(`${deleteTarget.name} 부서를 완전히 삭제했습니다`)
+      setDeleteTarget(null)
+      fetchDepts()
+    } else {
+      const data = await res.json()
+      toast.error(data.error ?? '삭제에 실패했습니다')
+    }
+  }
+
+  async function handleActivate(dept: Department) {
     const res = await fetch(`/api/admin/departments/${dept.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ isActive: !dept.isActive }),
+      credentials: 'same-origin',
+      body: JSON.stringify({ isActive: true }),
     })
     if (res.ok) {
-      toast.success(`${dept.name} 부서가 ${dept.isActive ? '비활성화' : '활성화'}되었습니다`)
+      toast.success(`${dept.name} 부서가 활성화되었습니다`)
       fetchDepts()
     } else {
       toast.error('처리에 실패했습니다')
@@ -113,13 +152,32 @@ export function DepartmentsClient({ isAdmin }: { isAdmin: boolean }) {
                         <Button size="sm" variant="ghost" onClick={() => setEditTarget(d)}>
                           수정
                         </Button>
+                        {d.isActive ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-orange-600 hover:bg-orange-50"
+                            onClick={() => setDeactivateTarget(d)}
+                          >
+                            비활성화
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-emerald-600 hover:bg-emerald-50"
+                            onClick={() => handleActivate(d)}
+                          >
+                            활성화
+                          </Button>
+                        )}
                         <Button
                           size="sm"
                           variant="ghost"
-                          className={d.isActive ? 'text-red-600 hover:bg-red-50' : 'text-emerald-600 hover:bg-emerald-50'}
-                          onClick={() => toggleActive(d)}
+                          className="text-red-600 hover:bg-red-50"
+                          onClick={() => setDeleteTarget(d)}
                         >
-                          {d.isActive ? '비활성화' : '활성화'}
+                          삭제
                         </Button>
                       </div>
                     </td>
@@ -146,6 +204,28 @@ export function DepartmentsClient({ isAdmin }: { isAdmin: boolean }) {
           onSuccess={() => { setEditTarget(null); fetchDepts() }}
         />
       )}
+
+      {/* 비활성화 확인 */}
+      <ConfirmDialog
+        open={!!deactivateTarget}
+        onClose={() => setDeactivateTarget(null)}
+        onConfirm={handleDeactivate}
+        title="부서 비활성화"
+        message={`${deactivateTarget?.name} 부서를 비활성화하시겠습니까? 소속 사용자(${deactivateTarget?._count.users}명)는 유지되지만 신규 배정이 불가능합니다.`}
+        confirmLabel="비활성화"
+        confirmVariant="danger"
+      />
+
+      {/* 삭제 확인 */}
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDelete}
+        title="부서 완전 삭제"
+        message={`${deleteTarget?.name} 부서를 완전히 삭제하시겠습니까? 이 작업은 되돌릴 수 없으며, 소속 사용자가 있으면 삭제할 수 없습니다.`}
+        confirmLabel="삭제"
+        confirmVariant="danger"
+      />
     </div>
   )
 }
@@ -167,6 +247,7 @@ function CreateDeptModal({ open, onClose, onSuccess }: {
       const res = await fetch('/api/admin/departments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
         body: JSON.stringify({ name, code }),
       })
       const data = await res.json()
@@ -221,6 +302,7 @@ function EditDeptModal({ dept, onClose, onSuccess }: {
       const res = await fetch(`/api/admin/departments/${dept.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
         body: JSON.stringify({ name }),
       })
       if (!res.ok) {

@@ -12,5 +12,5 @@ export default async function ContractDetailPage({
   const user = await getCurrentUser()
   if (!user) redirect('/login')
 
-  return <ContractDetailClient id={params.id} userRole={user.role} />
+  return <ContractDetailClient id={params.id} userRole={user.role} currentUserName={user.name} />
 }
